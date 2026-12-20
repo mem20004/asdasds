@@ -1,0 +1,155 @@
+// === Виджет 4x4 "Спиннер" (залить на Pastebin) ===
+
+const SCRIPT_NAME = "Spinner";       // ← ИМЯ загрузчика в Scriptable!
+const FILE        = "spinner_speed_v1.txt";
+const STEP        = 5;
+const MAX_SPEED   = 100;
+
+// ---------- работа с файлом ----------
+function loadSpeed() {
+  const fm = FileManager.local();
+  const path = fm.joinPath(fm.documentsDirectory(), FILE);
+  if (fm.fileExists(path)) {
+    const v = parseFloat(fm.readString(path));
+    return isFinite(v) ? v : 0;
+  }
+  return 0;
+}
+
+function saveSpeed(v) {
+  const fm = FileManager.local();
+  const path = fm.joinPath(fm.documentsDirectory(), FILE);
+  fm.writeString(path, String(v));
+}
+
+// ---------- обработка нажатий ----------
+const action = (args.queryParameters || {}).action;
+if (action === "spin") {
+  let s = loadSpeed();
+  s = Math.min(s + STEP, MAX_SPEED);
+  saveSpeed(s);
+} else if (action === "stop") {
+  saveSpeed(0);
+}
+
+const speed = loadSpeed();
+
+// ---------- рисуем спиннер ----------
+function createSpinnerImage(speed, size) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(size, size);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const cx = size / 2, cy = size / 2;
+  const pad = 10;
+  const r = size / 2 - pad;
+
+  // кольцо
+  ctx.setLineWidth(8);
+  ctx.setStrokeColor(new Color("#2a2a45"));
+  const ring = new Path();
+  ring.addEllipse(new Rect(pad, pad, size - pad * 2, size - pad * 2));
+  ctx.addPath(ring);
+  ctx.strokePath();
+
+  if (speed > 0) {
+    const angle = (speed * 25) % 360;
+    const rad = (angle - 90) * Math.PI / 180;
+    const x = cx + r * Math.cos(rad);
+    const y = cy + r * Math.sin(rad);
+
+    // шлейф
+    const trailRad = (angle - 90 - 45) * Math.PI / 180;
+    const tx = cx + r * Math.cos(trailRad);
+    const ty = cy + r * Math.sin(trailRad);
+    ctx.setStrokeColor(new Color("#00d9ff", 0.30));
+    ctx.setLineWidth(6);
+    const trail = new Path();
+    trail.move(new Point(x, y));
+    trail.addLine(new Point(tx, ty));
+    ctx.addPath(trail);
+    ctx.strokePath();
+
+    // стрелка
+    ctx.setStrokeColor(new Color("#00d9ff"));
+    ctx.setLineWidth(10);
+    const line = new Path();
+    line.move(new Point(cx, cy));
+    line.addLine(new Point(x, y));
+    ctx.addPath(line);
+    ctx.strokePath();
+
+    // центр
+    ctx.setFillColor(new Color("#00d9ff"));
+    const dot = new Path();
+    dot.addEllipse(new Rect(cx - 8, cy - 8, 16, 16));
+    ctx.addPath(dot);
+    ctx.fillPath();
+  } else {
+    ctx.setFillColor(new Color("#666680"));
+    const dot = new Path();
+    dot.addEllipse(new Rect(cx - 8, cy - 8, 16, 16));
+    ctx.addPath(dot);
+    ctx.fillPath();
+  }
+
+  return ctx.getImage();
+}
+
+// ---------- виджет ----------
+const widget = new ListWidget();
+widget.backgroundColor = new Color("#12121f");
+widget.setPadding(12, 14, 12, 14);
+
+// спиннер
+const top = widget.addStack();
+top.layoutHorizontally();
+top.addSpacer();
+const spinnerSize = 160;
+const spinnerImg = top.addImage(createSpinnerImage(speed, spinnerSize));
+spinnerImg.imageSize = new Size(spinnerSize, spinnerSize);
+top.addSpacer();
+
+widget.addSpacer(6);
+
+// скорость
+const speedLabel = widget.addText(`${speed} м/с`);
+speedLabel.font = Font.boldSystemFont(20);
+speedLabel.textColor = speed > 0 ? new Color("#00d9ff") : new Color("#888899");
+speedLabel.centerAlignText();
+
+widget.addSpacer(10);
+
+// кнопки
+const buttons = widget.addStack();
+buttons.layoutHorizontally();
+buttons.centerAlignContent();
+
+const spinBtn = buttons.addStack();
+spinBtn.backgroundColor = new Color("#00d9ff");
+spinBtn.cornerRadius = 10;
+spinBtn.setPadding(10, 16, 10, 16);
+const spinTxt = spinBtn.addText("▶ КРУТИТЬ");
+spinTxt.textColor = new Color("#000000");
+spinTxt.font = Font.boldSystemFont(14);
+spinBtn.url = `scriptable:///run/${encodeURIComponent(SCRIPT_NAME)}?action=spin`;
+
+buttons.addSpacer(8);
+
+const stopBtn = buttons.addStack();
+stopBtn.backgroundColor = new Color("#ff3b30");
+stopBtn.cornerRadius = 10;
+stopBtn.setPadding(10, 16, 10, 16);
+const stopTxt = stopBtn.addText("■ СТОП");
+stopTxt.textColor = new Color("#ffffff");
+stopTxt.font = Font.boldSystemFont(14);
+stopBtn.url = `scriptable:///run/${encodeURIComponent(SCRIPT_NAME)}?action=stop`;
+
+buttons.addSpacer();
+
+// ---------- финал ----------
+Script.setWidget(widget);
+if (!config.runsInWidget) {
+  await widget.presentLarge();
+}
